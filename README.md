@@ -18,6 +18,8 @@ export ADMIN_PASSWORD
 python3 server.py
 ```
 
+En `/admin`, usa **Cambiar contraseña** e introduce la contraseña actual. La nueva credencial se guarda como hash en SQLite y pasa a ser la que se utiliza para iniciar sesión. El cambio cierra todas las sesiones de administración.
+
 En producción usa HTTPS y `COOKIE_SECURE=1`. Las sesiones caducan a las 8 horas y se invalidan al reiniciar el servidor. El servidor incluido es para desarrollo: antes de exponerlo públicamente, despliega detrás de un servidor de producción con HTTPS y limitación de intentos de acceso.
 
 ## Datos y pedidos

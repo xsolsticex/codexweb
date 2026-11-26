@@ -17,16 +17,17 @@
         >THE BEER <b>CODEX<span>★</span></b></a
       >
       <nav>
-        <a href="/#catalogo">Las cervezas</a><a href="/#filosofia">Nuestra filosofía</a
-        ><a href="/admin">Administración ↗</a>
+        <a href="/#catalogo">Las cervezas</a><a href="/#packs">Packs</a><a href="/#filosofia">Nuestra filosofía</a
+        ><a href="/#donde-estamos">Dónde estamos</a><a href="/admin">Administración ↗</a>
       </nav>
       <button id="cartButton" class="cart-button">Carrito <span id="count">0</span> ↗</button>
     </header>
     <main id="store">
       <section class="hero">
+        <img class="hero-photo" src="/images/hero-beer-bar.webp" alt="" fetchpriority="high" />
         <div class="hero-copy">
           <div class="eyebrow">CERVEZA INDEPENDIENTE / EST. ESPAÑA</div>
-          <h1>Sin<br /><em>filtro.</em></h1>
+          <h1>Beer<br /><em>Codex.</em></h1>
           <p>No vinimos a encajar.<br />Cervezas con carácter para quienes van a su manera.</p>
           <a class="primary" href="#catalogo">Explorar las cervezas <span>↗</span></a>
           <div class="hero-note">
@@ -34,34 +35,24 @@
           </div>
         </div>
         <div class="hero-art">
-          <img
-            class="hero-photo"
-            src="/images/hero-industrial.png"
-            alt="Máscara de acero desgastado junto a una botella de cerveza, iluminadas en rojo"
-            fetchpriority="high"
-          />
           <div class="hero-watermark" aria-hidden="true">CODEX</div>
           <div class="hero-serial">ARCHIVO — 001 / RAW & INDEPENDENT</div>
           <div class="orbit">NO RULES. JUST BEER.</div>
-          <div class="sun">
-            01<small>RAW<br />COLLECTION</small>
-          </div>
           <div class="art-caption">NO ENCAJES.<br />ELIGE TU CARÁCTER.</div>
           <span class="star" aria-hidden="true">★</span>
         </div>
       </section>
-      <div class="garage-strip" aria-label="Cerveza con oficio, sin concesiones">
-        <button class="garage-pause" type="button" aria-label="Pausar letrero" aria-pressed="false">
-          Ⅱ
-        </button>
+      <div class="garage-strip">
         <div class="garage-track">
           <div class="garage-message">
-            <span>SIN MÁSCARAS.</span><b aria-hidden="true">✶</b> <span>SIN CONCESIONES.</span
-            ><b aria-hidden="true">✶</b> <span>THE BEER CODEX.</span><b aria-hidden="true">✶</b>
+            <span>CERVEZA DE PRODUCTORES INDEPENDIENTES</span><b aria-hidden="true">✶</b>
+            <span>DE LAS LAGERS A LAS IPAS</span><b aria-hidden="true">✶</b>
+            <span>ENCUENTRA TU PRÓXIMA CERVEZA</span><b aria-hidden="true">✶</b>
           </div>
           <div class="garage-message" aria-hidden="true">
-            <span>SIN MÁSCARAS.</span><b aria-hidden="true">✶</b> <span>SIN CONCESIONES.</span
-            ><b aria-hidden="true">✶</b> <span>THE BEER CODEX.</span><b aria-hidden="true">✶</b>
+            <span>CERVEZA DE PRODUCTORES INDEPENDIENTES</span><b aria-hidden="true">✶</b>
+            <span>DE LAS LAGERS A LAS IPAS</span><b aria-hidden="true">✶</b>
+            <span>ENCUENTRA TU PRÓXIMA CERVEZA</span><b aria-hidden="true">✶</b>
           </div>
         </div>
       </div>
@@ -95,8 +86,16 @@
             <option value="desc">Precio: mayor a menor</option>
           </select>
         </div>
+        <div class="catalog-results">
+          <p id="catalogStatus" role="status"></p>
+          <button id="clearFilters" type="button" hidden>Limpiar filtros</button>
+        </div>
         <div id="products" class="grid"></div>
-        <p id="catalogStatus" role="status"></p>
+        <section id="packs" class="catalog-packs" aria-labelledby="packsTitle">
+          <div class="section-top"><h2 id="packsTitle">Packs</h2></div>
+          <p id="packsStatus" role="status"></p>
+          <div id="packProducts" class="grid"></div>
+        </section>
       </section>
       <section id="filosofia" class="philosophy">
         <span aria-hidden="true" class="manifesto-number">03</span>
@@ -109,6 +108,12 @@
             mucha personalidad. El siguiente brindis va por los que nunca bajan el volumen.
           </p>
         </div>
+      </section>
+      <section id="donde-estamos" class="store-location" aria-labelledby="locationTitle">
+        <h2 id="locationTitle">Dónde estamos</h2>
+        <p id="locationPending">Ubicación pendiente de confirmar.</p>
+        <iframe id="locationMap" title="Mapa de ubicación de The Beer Codex" loading="lazy" hidden></iframe>
+        <a id="locationDirections" target="_blank" rel="noopener noreferrer" hidden>Abrir en Google Maps ↗</a>
       </section>
     </main>
     <main id="admin" hidden class="admin">
@@ -127,9 +132,11 @@
       </form>
       <div id="dashboard" hidden>
         <div class="section-top">
-          <h2>Cervezas y pedidos</h2>
+          <h2>Catálogo y pedidos</h2>
           <div>
             <button id="newProduct" class="primary">+ Nueva cerveza</button>
+            <button id="newPack" type="button">+ Nuevo pack</button>
+            <button id="changePassword" type="button">Cambiar contraseña</button>
             <button id="logout">Cerrar sesión</button>
           </div>
         </div>
@@ -155,6 +162,10 @@
         </div>
         <p id="adminSearchStatus" class="muted" role="status" aria-live="polite"></p>
         <div id="adminProducts"></div>
+        <section aria-labelledby="adminPacksTitle">
+          <h2 id="adminPacksTitle">Packs</h2>
+          <div id="adminPacks"></div>
+        </section>
         <h2>Pedidos pendientes de pago</h2>
         <div id="orders"></div>
       </div>
@@ -163,8 +174,34 @@
       <a class="brand" href="/">THE BEER <b>CODEX★</b></a>
       <p>Alma de garaje. Corazón cervecero.</p>
       <small>Solo para mayores de 18 años. Disfruta con responsabilidad.</small
-      ><a href="/admin">Administrar tienda ↗</a>
+      ><a href="/#packs">Packs</a><a href="/#donde-estamos">Dónde estamos</a><a href="/admin">Administrar tienda ↗</a>
     </footer>
+    <dialog id="passwordDialog" aria-labelledby="passwordTitle">
+      <div class="dialog-head">
+        <h2 id="passwordTitle">Cambiar contraseña</h2>
+        <button type="button" data-close="passwordDialog" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="passwordForm">
+        <label>Contraseña actual
+          <input name="current_password" type="password" autocomplete="current-password" required />
+        </label>
+        <label>Nueva contraseña (12 a 128 caracteres)
+          <input name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required />
+        </label>
+        <label>Repite la nueva contraseña
+          <input name="confirmation" type="password" autocomplete="new-password" required />
+        </label>
+        <button class="primary" type="submit">Guardar contraseña</button>
+        <p id="passwordStatus" role="status"></p>
+      </form>
+    </dialog>
+    <dialog id="photoViewer" aria-labelledby="photoTitle">
+      <div class="dialog-head">
+        <h2 id="photoTitle"></h2>
+        <button type="button" data-close="photoViewer" aria-label="Cerrar foto">✕</button>
+      </div>
+      <img id="enlargedPhoto" alt="" />
+    </dialog>
     <dialog id="cart">
       <div class="dialog-head">
         <h2>Tu selección <em>★</em></h2>
@@ -229,6 +266,7 @@
       </div>
       <form id="productForm">
         <input type="hidden" name="id" />
+        <input type="hidden" name="kind" />
         <div class="form-grid">
           <label>Nombre<input name="name" required maxlength="100" /></label
           ><label>Cervecera<input name="brewery" required maxlength="100" /></label
@@ -279,15 +317,15 @@
           ><label>Color de etiqueta<input type="color" name="color" value="#c28a35" /></label>
           <div class="wide image-field">
             <label
-              >Foto de la cerveza<input
+              >Foto del producto<input
                 type="file"
                 id="productImage"
                 accept="image/jpeg,image/png,image/webp"
             /></label>
             <p class="muted">
-              JPG, PNG o WebP · máximo 4 MB. La foto se guardará al guardar la cerveza.
+              JPG, PNG o WebP · máximo 4 MB.
             </p>
-            <img id="imagePreview" alt="Vista previa de la cerveza" hidden /><button
+            <img id="imagePreview" alt="Vista previa del producto" hidden /><button
               type="button"
               id="removeImage"
               hidden
@@ -297,10 +335,10 @@
             <p id="imageStatus" role="status"></p>
           </div>
           <label class="wide"
-            >Descripción<textarea name="description" required maxlength="2000"></textarea>
+            ><span id="productDescriptionLabel">Descripción</span><textarea name="description" required maxlength="2000"></textarea>
           </label>
         </div>
-        <button class="primary">Guardar cerveza ↗</button>
+        <button class="primary" id="saveProduct" type="submit">Guardar cerveza ↗</button>
         <p id="editorStatus" role="status"></p>
       </form>
     </dialog>
@@ -341,7 +379,7 @@
             placeholder="¿Qué quieres preguntarnos?"
             rows="2"
           ></textarea
-          ><button type="submit">Enviar ↗</button>
+          ><button type="submit" class="enviar">Enviar ↗</button>
           <p id="supportStatus" role="status"></p>
         </form>
         <small class="support-foot">Tu conversación se conserva en este navegador.</small>
@@ -349,6 +387,5 @@
     </aside>
     <script src="/js/app.js"></script>
     <script src="/js/chat.js"></script>
-    <script src="/js/marquee.js"></script>
   </body>
 </html>

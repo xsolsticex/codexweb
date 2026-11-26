@@ -1,4 +1,6 @@
 import json, os, sqlite3, secrets, hashlib, hmac, time, base64, io, re, warnings
+from contextlib import closing
+from threading import Lock
 from PIL import Image, UnidentifiedImageError
 from dotenv import load_dotenv
 from chat import SCHEMA as CHAT_SCHEMA, handle as handle_chat
@@ -21,6 +23,7 @@ DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / "shop.db"
 CATALOG_PATH = ROOT / "static" / "data" / "beers.json"
 SESSIONS = {}
+ADMIN_AUTH_LOCK = Lock()
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
 
@@ -64,6 +67,25 @@ def connect():
     return c
 
 
+def admin_password_hash(connection):
+    row = connection.execute("SELECT value FROM settings WHERE key='admin_password_hash'").fetchone()
+    return row["value"] if row else None
+
+
+def password_digest(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000).hex()
+
+
+def verify_admin_password(password, stored_hash):
+    if not isinstance(password, str) or len(password) > 1024:
+        return False
+    if stored_hash is not None:
+        salt, digest = stored_hash.split(":", 1)
+        return hmac.compare_digest(password_digest(password, bytes.fromhex(salt)), digest)
+    initial = os.environ.get("ADMIN_PASSWORD")
+    return bool(initial) and hmac.compare_digest(password.encode(), initial.encode())
+
+
 def initialize():
     with connect() as c:
         c.executescript(CHAT_SCHEMA)
@@ -79,6 +101,8 @@ def initialize():
             c.execute("ALTER TABLE products ADD COLUMN image TEXT NOT NULL DEFAULT ''")
         if "abv_label" not in [r["name"] for r in c.execute("PRAGMA table_info(products)")]:
             c.execute("ALTER TABLE products ADD COLUMN abv_label TEXT NOT NULL DEFAULT ''")
+        if "kind" not in [r["name"] for r in c.execute("PRAGMA table_info(products)")]:
+            c.execute("ALTER TABLE products ADD COLUMN kind TEXT NOT NULL DEFAULT 'beer' CHECK(kind IN ('beer', 'pack'))")
         if not c.execute("SELECT 1 FROM settings WHERE key='seeded'").fetchone():
             beers = [
                 (
@@ -208,11 +232,13 @@ class Handler(SimpleHTTPRequestHandler):
                 ]
             return self.send_json(200, products)
         if route == "/api/session":
+            with closing(connect()) as c:
+                configured = admin_password_hash(c) is not None or bool(os.environ.get("ADMIN_PASSWORD"))
             return self.send_json(
                 200,
                 {
                     "authenticated": bool(self.admin()),
-                    "configured": bool(os.environ.get("ADMIN_PASSWORD")),
+                    "configured": configured,
                 },
             )
         if route == "/api/orders":
@@ -255,19 +281,22 @@ class Handler(SimpleHTTPRequestHandler):
                 return handle_chat(self, route, connect)
             if route == "/api/login" and self.command == "POST":
                 data = self.body()
-                expected = os.environ.get("ADMIN_PASSWORD", "")
-                if not expected:
-                    return self.send_json(
-                        503,
-                        {
-                            "error": "Configura ADMIN_PASSWORD en el servidor para activar la administración."
-                        },
-                    )
-                if not hmac.compare_digest(str(data.get("password", "")), expected):
+                if not isinstance(data, dict):
+                    raise ValueError("Solicitud no válida")
+                token = None
+                with ADMIN_AUTH_LOCK, closing(connect()) as c:
+                    stored_hash = admin_password_hash(c)
+                    if stored_hash is None and not os.environ.get("ADMIN_PASSWORD"):
+                        return self.send_json(
+                            503,
+                            {"error": "Configura ADMIN_PASSWORD en el servidor para activar la administración."},
+                        )
+                    if verify_admin_password(data.get("password"), stored_hash):
+                        token = secrets.token_urlsafe(32)
+                        SESSIONS[token] = time.time() + 28800
+                if token is None:
                     time.sleep(0.5)
                     return self.send_json(401, {"error": "Contraseña incorrecta"})
-                token = secrets.token_urlsafe(32)
-                SESSIONS[token] = time.time() + 28800
                 self.send_response(200)
                 self.send_header(
                     "Set-Cookie",
@@ -276,6 +305,34 @@ class Handler(SimpleHTTPRequestHandler):
                 )
                 self.end_headers()
                 return
+            if route == "/api/admin/password" and self.command == "POST":
+                if not self.admin():
+                    return self.send_json(401, {"error": "Inicia sesión para cambiar la contraseña"})
+                data = self.body()
+                if not isinstance(data, dict):
+                    raise ValueError("Solicitud no válida")
+                current = data.get("current_password")
+                new = data.get("new_password")
+                if not isinstance(new, str) or not 12 <= len(new) <= 128 or not new.strip():
+                    return self.send_json(400, {"error": "Usa entre 12 y 128 caracteres"})
+                if new == current:
+                    return self.send_json(400, {"error": "Elige una contraseña diferente de la actual"})
+                with ADMIN_AUTH_LOCK, closing(connect()) as c:
+                    if not self.admin():
+                        return self.send_json(401, {"error": "Inicia sesión para cambiar la contraseña"})
+                    if not verify_admin_password(current, admin_password_hash(c)):
+                        return self.send_json(403, {"error": "La contraseña actual es incorrecta"})
+                    salt = secrets.token_bytes(16)
+                    digest = password_digest(new, salt)
+                    with c:
+                        c.execute(
+                            "INSERT OR REPLACE INTO settings (key, value) VALUES ('admin_password_hash', ?)",
+                            (f"{salt.hex()}:{digest}",),
+                        )
+                    SESSIONS.clear()
+                return self.send_json(
+                    200, {"ok": True}, "session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+                )
             if route == "/api/logout":
                 cookie = SimpleCookie(self.headers.get("Cookie", ""))
                 if cookie.get("session"):
@@ -381,6 +438,20 @@ class Handler(SimpleHTTPRequestHandler):
                             return self.send_json(404, {"error": "Producto no encontrado"})
                     elif self.command in ["POST", "PUT"]:
                         d = self.body()
+                        if not isinstance(d, dict):
+                            raise ValueError("Producto no válido")
+                        kind = d.get("kind", "beer")
+                        if pid:
+                            existing = c.execute("SELECT kind FROM products WHERE id=?", (pid,)).fetchone()
+                            if not existing:
+                                return self.send_json(404, {"error": "Producto no encontrado"})
+                            kind = d.get("kind", existing["kind"])
+                            if kind != existing["kind"]:
+                                raise ValueError("No se puede cambiar el tipo del producto")
+                        if kind not in ("beer", "pack"):
+                            raise ValueError("Tipo de producto no válido")
+                        if kind == "pack":
+                            d.update(brewery="The Beer Codex", style="Pack", abv=0, abv_label="", volume=0)
                         for k in ["name", "brewery", "style", "description", "color"]:
                             if (
                                 not isinstance(d.get(k), str)
@@ -393,7 +464,7 @@ class Handler(SimpleHTTPRequestHandler):
                                 raise ValueError("Precio, stock o volumen no válido")
                         if (
                             d["price"] == 0
-                            or (d["stock"] > 0 and d["volume"] == 0)
+                            or (kind == "beer" and d["stock"] > 0 and d["volume"] == 0)
                             or not 0 <= float(d.get("abv", -1)) <= 30
                         ):
                             raise ValueError("Revisa precio, volumen y graduación")
@@ -438,6 +509,8 @@ class Handler(SimpleHTTPRequestHandler):
                             ).rowcount:
                                 return self.send_json(404, {"error": "Producto no encontrado"})
                         else:
+                            keys.append("kind")
+                            values.append(kind)
                             c.execute(
                                 "INSERT INTO products("
                                 + ",".join(keys)

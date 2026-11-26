@@ -1,3 +1,6 @@
+// Introduce las coordenadas en grados decimales como { latitude: 0, longitude: 0 }.
+const STORE_COORDINATES = { latitude: 42.42764890858821, longitude: -8.64867967123562 };
+
 const $ = (s) => document.querySelector(s),
   money = (n) =>
     new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n / 100),
@@ -13,7 +16,7 @@ try {
   const saved = JSON.parse(localStorage.getItem('codex-cart') || '{}');
   for (const [id, q] of Object.entries(saved))
     if (/^\d+$/.test(id) && Number.isInteger(q) && q > 0 && q <= 99) cart[id] = q;
-} catch {}
+} catch { }
 async function api(path, method = 'GET', data) {
   const r = await fetch('/api/' + path, {
     method,
@@ -24,7 +27,7 @@ async function api(path, method = 'GET', data) {
   let result = {};
   try {
     result = JSON.parse(raw);
-  } catch {}
+  } catch { }
   if (!r.ok) throw Error(result.error || 'No se pudo completar la operación');
   return result;
 }
@@ -38,7 +41,7 @@ function toast(message) {
 function persist() {
   try {
     localStorage.setItem('codex-cart', JSON.stringify(cart));
-  } catch {}
+  } catch { }
   renderCart();
 }
 async function load() {
@@ -50,31 +53,59 @@ function imageCredit(p) {
   if (!p.image_source) return '';
   return `<div class="photo-credit"><a href="${esc(p.image_source)}" target="_blank" rel="noopener noreferrer">Foto: ${esc(p.image_credit)}</a>${p.image_license_url ? ` · <a href="${esc(p.image_license_url)}" target="_blank" rel="noopener noreferrer">${esc(p.image_license)}</a>` : ''}</div>`;
 }
+function productCard(product) {
+  const pack = product.kind === 'pack';
+  const name = esc(product.name);
+  const style = esc(product.style);
+  const color = /^#[0-9a-f]{6}$/i.test(product.color) ? product.color : '#b77c35';
+  const image = product.image
+    ? `<button class="photo-zoom" type="button" aria-label="Ampliar foto de ${name}" aria-haspopup="dialog"><img class="beer-photo" src="${esc(product.image)}" alt="${name}" loading="lazy"></button>`
+    : pack
+      ? '<span class="pack-placeholder" aria-hidden="true">BEER<br>CODEX ★</span>'
+      : `<div class="can" style="--beer:${color}"><div class="can-label"><small>THE BEER CODEX</small><b>${name}</b><span>${style}</span></div></div>`;
+  const details = pack
+    ? ''
+    : `<span class="details">${style} · ${esc(product.abv_label || product.abv + '%')} vol. · ${product.volume ? product.volume + ' ml' : 'Formato por confirmar'}</span>`;
+  const availability = !pack && !product.volume ? 'Pendiente de completar' : 'Sin existencias';
+  return `
+    <article>
+      <div class="product-image"><span class="badge">${esc(product.style.toUpperCase())}</span>${image}</div>
+      ${imageCredit(product)}
+      <div class="product-meta">
+        <div><span class="brewery">${esc(product.brewery)}</span><h3>${name}</h3>${details}</div>
+        <span class="price">${money(product.price)}</span>
+      </div>
+      <p class="description">${esc(product.description)}</p>
+      <button class="add" data-add="${product.id}" ${product.stock ? '' : 'disabled'}>
+        ${product.stock ? 'Añadir al carrito' : availability} <span>+</span>
+      </button>
+    </article>`;
+}
 function render() {
-  const styles = ['Todas', ...new Set(products.map((p) => p.style))];
+  const search = $('#search').value.trim().toLowerCase();
+  const sort = $('#sort').value;
+  const beers = products.filter((product) => product.kind !== 'pack');
+  const styles = ['Todas', ...new Set(beers.map((p) => p.style))];
   if (!styles.includes(filter)) filter = 'Todas';
   $('#styles').innerHTML = styles
     .map(
       (s) =>
-        `<button data-filter="${esc(s)}" class="${filter === s ? 'active' : ''}">${esc(s)}</button>`,
+        `<button data-filter="${esc(s)}" class="${filter === s ? 'active' : ''}" aria-pressed="${filter === s}">${esc(s)}</button>`,
     )
     .join('');
-  let list = products.filter(
+  const list = beers.filter(
     (p) =>
       (filter === 'Todas' || p.style === filter) &&
-      `${p.name} ${p.brewery} ${p.style}`.toLowerCase().includes($('#search').value.toLowerCase()),
+      `${p.name} ${p.brewery} ${p.style}`.toLowerCase().includes(search),
   );
-  if ($('#sort').value !== 'default')
-    list.sort((a, b) => ($('#sort').value === 'asc' ? 1 : -1) * (a.price - b.price));
-  $('#products').innerHTML = list
-    .map(
-      (p) =>
-        `<article><div class="product-image"><span class="badge">${esc(p.style.toUpperCase())}</span>${p.image ? `<img class="beer-photo" src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : `<div class="can" style="--beer:${/^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#b77c35'}"><div class="can-label"><small>THE BEER CODEX</small><b>${esc(p.name)}</b><span>${esc(p.style)}</span></div></div>`}</div>${imageCredit(p)}<div class="product-meta"><div><span class="brewery">${esc(p.brewery)}</span><h3>${esc(p.name)}</h3><span class="details">${esc(p.style)} · ${esc(p.abv_label || p.abv + '%')} vol. · ${p.volume ? p.volume + ' ml' : 'Formato por confirmar'}</span></div><span class="price">${money(p.price)}</span></div><p class="description">${esc(p.description)}</p><button class="add" data-add="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>${p.stock ? 'Añadir al carrito' : !p.volume ? 'Pendiente de completar' : 'Sin existencias'} <span>+</span></button></article>`,
-    )
-    .join('');
-  $('#catalogStatus').textContent = list.length
-    ? `${list.length} cervezas para descubrir`
-    : 'No encontramos cervezas con esos filtros.';
+  if (sort !== 'default') list.sort((a, b) => (sort === 'asc' ? 1 : -1) * (a.price - b.price));
+  $('#products').innerHTML = list.map(productCard).join('');
+  const packs = products.filter((product) => product.kind === 'pack');
+  $('#packProducts').innerHTML = packs.map(productCard).join('');
+  $('#packsStatus').textContent = packs.length ? '' : 'Todavía no hay packs en el catálogo.';
+  const status = list.length === 1 ? '1 cerveza' : `${list.length} cervezas`;
+  if ($('#catalogStatus').textContent !== status) $('#catalogStatus').textContent = status;
+  $('#clearFilters').hidden = filter === 'Todas' && !search && sort === 'default';
 }
 function cartLines() {
   return Object.entries(cart)
@@ -94,11 +125,11 @@ function renderCart() {
   $('#count').textContent = lines.reduce((s, x) => s + x.q, 0);
   $('#cartItems').innerHTML = lines.length
     ? lines
-        .map(
-          ({ p, q }) =>
-            `<div class="cart-row"><div><h3>${esc(p.name)}</h3><small>${money(p.price)} · ${p.stock} disponibles</small></div><button data-qty="${p.id}" data-delta="-1" aria-label="Quitar una ${esc(p.name)}">−</button><span>${q}</span><button data-qty="${p.id}" data-delta="1" aria-label="Añadir una ${esc(p.name)}">+</button><button data-remove="${p.id}" aria-label="Eliminar ${esc(p.name)}">✕</button></div>`,
-        )
-        .join('')
+      .map(
+        ({ p, q }) =>
+          `<div class="cart-row"><div><h3>${esc(p.name)}</h3><small>${money(p.price)} · ${p.stock} disponibles</small></div><button data-qty="${p.id}" data-delta="-1" aria-label="Quitar una ${esc(p.name)}">−</button><span>${q}</span><button data-qty="${p.id}" data-delta="1" aria-label="Añadir una ${esc(p.name)}">+</button><button data-remove="${p.id}" aria-label="Eliminar ${esc(p.name)}">✕</button></div>`,
+      )
+      .join('')
     : '<p>Tu próxima cerveza favorita te espera. Explora el catálogo para empezar.</p>';
   const t = totals();
   $('#cartSummary').innerHTML = lines.length
@@ -115,14 +146,30 @@ $('#styles').onclick = (e) => {
 };
 $('#search').oninput = render;
 $('#sort').onchange = render;
-$('#products').onclick = (e) => {
+$('#clearFilters').onclick = () => {
+  filter = 'Todas';
+  $('#search').value = '';
+  $('#sort').value = 'default';
+  $('#search').focus();
+  render();
+};
+$('#products').onclick = $('#packProducts').onclick = (e) => {
+  const photoButton = e.target.closest('.photo-zoom');
+  if (photoButton) {
+    const thumbnail = photoButton.querySelector('img');
+    $('#photoTitle').textContent = thumbnail.alt;
+    $('#enlargedPhoto').src = thumbnail.src;
+    $('#enlargedPhoto').alt = `Foto de ${thumbnail.alt}`;
+    $('#photoViewer').showModal();
+    return;
+  }
   const b = e.target.closest('[data-add]');
   if (!b) return;
   const p = products.find((p) => p.id === +b.dataset.add);
   if ((cart[p.id] || 0) >= Math.min(p.stock, 99)) return toast('Has alcanzado el stock disponible');
   cart[p.id] = (cart[p.id] || 0) + 1;
   persist();
-  toast(`${p.name} añadida al carrito`);
+  toast(`En el carrito: ${p.name}`);
 };
 $('#cartButton').onclick = () => $('#cart').showModal();
 document
@@ -191,12 +238,12 @@ async function dashboard() {
   const orders = await api('orders');
   $('#orders').innerHTML = orders.length
     ? orders
-        .map((o) => {
-          const c = JSON.parse(o.customer),
-            items = JSON.parse(o.items);
-          return `<article class="order"><h3>${esc(o.id)} · ${money(o.total)}</h3><small>${new Date(o.created * 1000).toLocaleString('es-ES')} · ${o.status === 'pending_payment' ? 'Pendiente de pago' : esc(o.status)}</small><p class="order-email-status">${orderEmailStatus(o)}</p><p>${esc(c.name)} · ${esc(c.email)}<br>${esc(c.address)}, ${esc(c.postal)} ${esc(c.city)} · España</p>${items.map((i) => `<div>${i.quantity} × ${esc(i.name)} · ${money(i.price * i.quantity)}</div>`).join('')}${o.status === 'pending_payment' ? `<button class="cancel-order" data-cancel-order="${esc(o.id)}">Cancelar y eliminar pedido</button>` : ''}</article>`;
-        })
-        .join('')
+      .map((o) => {
+        const c = JSON.parse(o.customer),
+          items = JSON.parse(o.items);
+        return `<article class="order"><h3>${esc(o.id)} · ${money(o.total)}</h3><small>${new Date(o.created * 1000).toLocaleString('es-ES')} · ${o.status === 'pending_payment' ? 'Pendiente de pago' : esc(o.status)}</small><p class="order-email-status">${orderEmailStatus(o)}</p><p>${esc(c.name)} · ${esc(c.email)}<br>${esc(c.address)}, ${esc(c.postal)} ${esc(c.city)} · España</p>${items.map((i) => `<div>${i.quantity} × ${esc(i.name)} · ${money(i.price * i.quantity)}</div>`).join('')}${o.status === 'pending_payment' ? `<button class="cancel-order" data-cancel-order="${esc(o.id)}">Cancelar y eliminar pedido</button>` : ''}</article>`;
+      })
+      .join('')
     : '<p class="muted">Todavía no hay pedidos.</p>';
 }
 $('#login').onsubmit = async (e) => {
@@ -218,6 +265,38 @@ $('#login').onsubmit = async (e) => {
 $('#logout').onclick = async () => {
   await api('logout', 'POST');
   await session();
+};
+$('#changePassword').onclick = () => {
+  $('#passwordForm').reset();
+  $('#passwordStatus').textContent = '';
+  $('#passwordDialog').showModal();
+};
+$('#passwordDialog').addEventListener('close', () => $('#passwordForm').reset());
+$('#passwordForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const button = form.querySelector('button');
+  const status = $('#passwordStatus');
+  const { current_password, new_password, confirmation } = Object.fromEntries(new FormData(form));
+  if (new_password !== confirmation) {
+    status.textContent = 'Las contraseñas nuevas no coinciden.';
+    form.elements.confirmation.focus();
+    return;
+  }
+  status.textContent = '';
+  button.disabled = true;
+  try {
+    await api('admin/password', 'POST', { current_password, new_password });
+    $('#passwordDialog').close();
+    $('#dashboard').hidden = true;
+    $('#login').hidden = false;
+    $('#loginStatus').textContent = 'Contraseña guardada. Vuelve a iniciar sesión.';
+    $('#login input[name="password"]').focus();
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
 };
 let editorImage = '',
   imageData = '',
@@ -258,7 +337,7 @@ $('#removeImage').onclick = () => {
   previewUrl = '';
   previewImage('');
 };
-function edit(p) {
+function edit(p, kind = p?.kind || 'beer') {
   editorImage = p?.image || '';
   imageData = '';
   if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -271,19 +350,29 @@ function edit(p) {
   if (p)
     for (const [key, value] of Object.entries(p))
       if (form.elements[key]) form.elements[key].value = key === 'price' ? value / 100 : value;
-  $('#editorTitle').textContent = p ? 'Editar cerveza' : 'Nueva cerveza';
+  form.elements.kind.value = kind;
+  const pack = kind === 'pack';
+  for (const key of ['brewery', 'style', 'abv', 'abv_label', 'volume']) {
+    const field = form.elements[key];
+    field.disabled = pack;
+    field.closest('label').hidden = pack;
+  }
+  $('#editorTitle').textContent = pack ? (p ? 'Editar pack' : 'Nuevo pack') : (p ? 'Editar cerveza' : 'Nueva cerveza');
+  $('#productDescriptionLabel').textContent = pack ? 'Descripción y contenido del pack' : 'Descripción';
+  $('#saveProduct').textContent = pack ? 'Guardar pack ↗' : 'Guardar cerveza ↗';
   $('#editorStatus').textContent =
-    p && !p.volume ? 'Completa el volumen y las existencias para ponerla a la venta.' : '';
+    !pack && p && !p.volume ? 'Completa el volumen y las existencias para ponerla a la venta.' : '';
   $('#editor').showModal();
 }
 $('#newProduct').onclick = () => edit();
-$('#adminProducts').onclick = async (e) => {
+$('#newPack').onclick = () => edit(null, 'pack');
+$('#adminProducts').onclick = $('#adminPacks').onclick = async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.edit) edit(products.find((p) => p.id === +b.dataset.edit));
   if (
     b.dataset.delete &&
-    confirm('¿Eliminar esta cerveza del catálogo? Los pedidos existentes se conservarán.')
+    confirm('¿Eliminar este producto del catálogo? Los pedidos existentes se conservarán.')
   )
     try {
       await api('products/' + b.dataset.delete, 'DELETE');
@@ -299,7 +388,7 @@ $('#productForm').onsubmit = async (e) => {
   const d = Object.fromEntries(new FormData(form)),
     id = d.id;
   delete d.id;
-  for (const k of ['price', 'stock', 'abv', 'volume']) d[k] = Number(d[k]);
+  for (const k of ['price', 'stock', 'abv', 'volume']) if (k in d) d[k] = Number(d[k]);
   d.price = Math.round(d.price * 100);
   button.disabled = true;
   try {
@@ -317,22 +406,49 @@ $('#productForm').onsubmit = async (e) => {
     await api('products' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', d);
     $('#editor').close();
     await dashboard();
-    toast('Cerveza guardada');
+    toast(d.kind === 'pack' ? 'Pack guardado' : 'Cerveza guardada');
   } catch (err) {
     $('#editorStatus').textContent = err.message;
   } finally {
     button.disabled = false;
   }
 };
+function adminProductRow(product) {
+  return `<div class="admin-row"><strong>${esc(product.name)}</strong><span>${money(product.price)}</span><span>${product.stock} uds.</span><button type="button" data-edit="${product.id}">Editar</button><button type="button" data-delete="${product.id}">Eliminar</button></div>`;
+}
+function renderStoreMap(coordinates) {
+  if (!coordinates) return;
+  const { latitude, longitude } = coordinates;
+  if (
+    !Number.isFinite(latitude) ||
+    Math.abs(latitude) > 90 ||
+    !Number.isFinite(longitude) ||
+    Math.abs(longitude) > 180
+  ) return;
+
+  const point = `${latitude},${longitude}`;
+  const embedParams = new URLSearchParams({ q: point, z: '16', output: 'embed' });
+  const map = $('#locationMap');
+  map.src = `https://www.google.com/maps?${embedParams}`;
+  map.hidden = false;
+  const directions = $('#locationDirections');
+  const searchParams = new URLSearchParams({ api: '1', query: point });
+  directions.href = `https://www.google.com/maps/search/?${searchParams}`;
+  directions.hidden = false;
+  $('#locationPending').hidden = true;
+}
+
 if (location.pathname === '/admin') {
   $('#store').hidden = true;
   $('#admin').hidden = false;
   session().catch((err) => toast(err.message));
-} else
-  load().catch((err) => {
+} else {
+  renderStoreMap(STORE_COORDINATES);
+  load().catch(() => {
     $('#catalogStatus').textContent =
       'No se pudo cargar el catálogo. Comprueba la conexión y recarga la página.';
   });
+}
 
 $('#orders').onclick = async (e) => {
   const button = e.target.closest('[data-cancel-order]');
@@ -363,7 +479,10 @@ function renderAdminProducts() {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
   const query = normalize($('#adminSearch').value.trim());
-  const filtered = products.filter((p) =>
+  const beers = products.filter((product) => product.kind !== 'pack');
+  const packs = products.filter((product) => product.kind === 'pack');
+  $('#adminPacks').innerHTML = packs.map(adminProductRow).join('') || '<p class="muted">Todavía no has añadido ningún pack.</p>';
+  const filtered = beers.filter((p) =>
     normalize(`${p.name} ${p.brewery} ${p.style}`).includes(query),
   );
   const groups = new Map();
@@ -375,11 +494,11 @@ function renderAdminProducts() {
     [...groups]
       .sort(([a], [b]) => a.localeCompare(b, 'es'))
       .map(
-        ([style, beers]) =>
-          `<section class="admin-style-group"><h3>${esc(style)} <span>${beers.length} ${beers.length === 1 ? 'cerveza' : 'cervezas'}</span></h3>${beers.map((p) => `<div class="admin-row"><strong>${esc(p.name)}</strong><span>${money(p.price)}</span><span>${p.stock} uds.</span><button data-edit="${p.id}">Editar</button><button data-delete="${p.id}">Eliminar</button></div>`).join('')}</section>`,
+        ([style, group]) =>
+          `<section class="admin-style-group"><h3>${esc(style)} <span>${group.length} ${group.length === 1 ? 'cerveza' : 'cervezas'}</span></h3>${group.map(adminProductRow).join('')}</section>`,
       )
       .join('') || '<p class="muted">No hay cervezas que coincidan con la búsqueda.</p>';
-  $('#adminSearchStatus').textContent = `${filtered.length} de ${products.length} cervezas`;
+  $('#adminSearchStatus').textContent = `${filtered.length} de ${beers.length} cervezas`;
 }
 $('#adminSearch').oninput = renderAdminProducts;
 $('#clearAdminSearch').onclick = () => {
